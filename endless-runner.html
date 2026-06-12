@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Endless Runner</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'Trebuchet MS', Arial, sans-serif;
+    background: linear-gradient(to bottom, #87CEEB 0%, #B0E0E6 60%, #98D98E 60%, #6BBF59 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #gameContainer {
+    position: relative;
+    width: 800px;
+    height: 400px;
+    max-width: 100vw;
+    max-height: 100vh;
+    border: 4px solid #4a4a4a;
+    border-radius: 10px;
+    overflow: hidden;
+    background: linear-gradient(to bottom, #87CEEB 0%, #B0E0E6 65%, #6BBF59 65%, #5AA84A 100%);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  #scoreBoard {
+    position: absolute;
+    top: 15px;
+    left: 20px;
+    font-size: 24px;
+    font-weight: bold;
+    color: #2c3e50;
+    text-shadow: 1px 1px 2px rgba(255,255,255,0.7);
+    z-index: 10;
+  }
+
+  #speedBoard {
+    position: absolute;
+    top: 45px;
+    left: 20px;
+    font-size: 14px;
+    color: #34495e;
+    text-shadow: 1px 1px 2px rgba(255,255,255,0.7);
+    z-index: 10;
+  }
+
+  #gameOverScreen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.6);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    text-align: center;
+    z-index: 20;
+  }
+
+  #gameOverScreen h1 {
+    font-size: 48px;
+    margin-bottom: 10px;
+    color: #ff6b6b;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+  }
+
+  #gameOverScreen p {
+    font-size: 22px;
+    margin-bottom: 20px;
+  }
+
+  #restartBtn {
+    padding: 12px 30px;
+    font-size: 18px;
+    font-weight: bold;
+    background: #ffd93d;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    color: #2c3e50;
+    transition: transform 0.1s ease, background 0.2s ease;
+  }
+
+  #restartBtn:hover {
+    background: #ffe66d;
+    transform: scale(1.05);
+  }
+
+  #startScreen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    text-align: center;
+    z-index: 20;
+  }
+
+  #startScreen h1 {
+    font-size: 40px;
+    margin-bottom: 10px;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+  }
+
+  #startScreen p {
+    font-size: 18px;
+    margin-bottom: 5px;
+  }
+</style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="scoreBoard">Score: 0</div>
+  <div id="speedBoard">Speed: 1.0x</div>
+
+  <div id="startScreen">
+    <h1>🏃 Endless Runner</h1>
+    <p>Press SPACE or tap the screen to jump</p>
+    <p>Avoid the red obstacles, collect the gold coins!</p>
+    <p style="margin-top:15px; font-weight:bold;">Click / tap to start</p>
+  </div>
+
+  <div id="gameOverScreen">
+    <h1>Game Over</h1>
+    <p id="finalScore">Score: 0</p>
+    <button id="restartBtn">Restart</button>
+  </div>
+</div>
+
+<script>
+// ---------- SETUP ----------
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreBoard = document.getElementById('scoreBoard');
+const speedBoard = document.getElementById('speedBoard');
+const gameOverScreen = document.getElementById('gameOverScreen');
+const startScreen = document.getElementById('startScreen');
+const finalScoreText = document.getElementById('finalScore');
+const restartBtn = document.getElementById('restartBtn');
+
+// Set canvas resolution
+canvas.width = 800;
+canvas.height = 400;
+
+const GROUND_Y = 320; // y position of the ground line
+
+// ---------- GAME STATE ----------
+let player, obstacles, coins, score, gameSpeed, gravity, isGameOver, isRunning, frameCount, spawnTimer;
+
+function resetGame() {
+  player = {
+    x: 80,
+    y: GROUND_Y - 50,
+    width: 40,
+    height: 50,
+    velocityY: 0,
+    isJumping: false,
+    color: '#e74c3c'
+  };
+
+  obstacles = [];
+  coins = [];
+  score = 0;
+  gameSpeed = 4;       // starting speed
+  gravity = 0.8;
+  isGameOver = false;
+  isRunning = false;
+  frameCount = 0;
+  spawnTimer = 0;
+
+  scoreBoard.textContent = 'Score: 0';
+  speedBoard.textContent = 'Speed: ' + gameSpeed.toFixed(1) + 'x';
+  gameOverScreen.style.display = 'none';
+}
+
+resetGame();
+
+// ---------- PLAYER ACTIONS ----------
+function jump() {
+  if (!player.isJumping && !isGameOver) {
+    player.velocityY = -13;
+    player.isJumping = true;
+  }
+}
+
+function startGame() {
+  if (!isRunning && !isGameOver) {
+    isRunning = true;
+    startScreen.style.display = 'none';
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+// ---------- INPUT ----------
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!isRunning && !isGameOver) {
+      startGame();
+    } else {
+      jump();
+    }
+  }
+});
+
+document.getElementById('gameContainer').addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (!isRunning && !isGameOver) {
+    startGame();
+  } else {
+    jump();
+  }
+});
+
+document.getElementById('gameContainer').addEventListener('mousedown', (e) => {
+  if (e.target === restartBtn) return; // don't trigger jump on restart click
+  if (!isRunning && !isGameOver) {
+    startGame();
+  } else {
+    jump();
+  }
+});
+
+restartBtn.addEventListener('click', () => {
+  resetGame();
+  startScreen.style.display = 'none';
+  isRunning = true;
+  requestAnimationFrame(gameLoop);
+});
+
+// ---------- SPAWNING ----------
+function spawnObstacle() {
+  const height = 40 + Math.random() * 40; // 40-80
+  obstacles.push({
+    x: canvas.width,
+    y: GROUND_Y - height,
+    width: 30,
+    height: height,
+    color: '#c0392b'
+  });
+}
+
+function spawnCoin() {
+  const y = GROUND_Y - 60 - Math.random() * 100; // floating coin at various heights
+  coins.push({
+    x: canvas.width,
+    y: y,
+    radius: 12,
+    collected: false
+  });
+}
+
+// ---------- DRAWING ----------
+function drawBackground() {
+  // Sky
+  ctx.fillStyle = '#87CEEB';
+  ctx.fillRect(0, 0, canvas.width, GROUND_Y);
+
+  // Sun
+  ctx.fillStyle = '#FFE066';
+  ctx.beginPath();
+  ctx.arc(700, 60, 35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Simple clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  drawCloud(120, 70);
+  drawCloud(400, 50);
+  drawCloud(600, 110);
+
+  // Ground
+  ctx.fillStyle = '#6BBF59';
+  ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+
+  // Ground line
+  ctx.fillStyle = '#4a8c3f';
+  ctx.fillRect(0, GROUND_Y, canvas.width, 6);
+}
+
+function drawCloud(x, y) {
+  ctx.beginPath();
+  ctx.arc(x, y, 18, 0, Math.PI * 2);
+  ctx.arc(x + 20, y - 8, 22, 0, Math.PI * 2);
+  ctx.arc(x + 40, y, 18, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPlayer() {
+  // Simple "running" bobbing animation
+  const bob = player.isJumping ? 0 : Math.sin(frameCount * 0.3) * 3;
+
+  // Body
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x, player.y + bob, player.width, player.height);
+
+  // Eye
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(player.x + player.width - 12, player.y + bob + 8, 8, 8);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(player.x + player.width - 8, player.y + bob + 10, 4, 4);
+
+  // Legs (animated)
+  ctx.fillStyle = '#c0392b';
+  if (!player.isJumping) {
+    const legOffset = Math.sin(frameCount * 0.4) * 6;
+    ctx.fillRect(player.x + 5, player.y + player.height + bob, 8, 10 + legOffset);
+    ctx.fillRect(player.x + player.width - 13, player.y + player.height + bob, 8, 10 - legOffset);
+  } else {
+    ctx.fillRect(player.x + 5, player.y + player.height + bob, 8, 10);
+    ctx.fillRect(player.x + player.width - 13, player.y + player.height + bob, 8, 10);
+  }
+}
+
+function drawObstacles() {
+  obstacles.forEach(ob => {
+    ctx.fillStyle = ob.color;
+    ctx.fillRect(ob.x, ob.y, ob.width, ob.height);
+    // little spikes on top for style
+    ctx.fillStyle = '#922b21';
+    ctx.fillRect(ob.x, ob.y, ob.width, 6);
+  });
+}
+
+function drawCoins() {
+  coins.forEach(coin => {
+    if (coin.collected) return;
+    // Spinning coin animation using sine wave for squish
+    const squish = Math.abs(Math.sin(frameCount * 0.1 + coin.x * 0.05));
+    ctx.save();
+    ctx.translate(coin.x, coin.y);
+    ctx.scale(squish, 1);
+    ctx.beginPath();
+    ctx.arc(0, 0, coin.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFD700';
+    ctx.fill();
+    ctx.strokeStyle = '#E6B800';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+// ---------- UPDATE ----------
+function updatePlayer() {
+  player.velocityY += gravity;
+  player.y += player.velocityY;
+
+  if (player.y + player.height >= GROUND_Y) {
+    player.y = GROUND_Y - player.height;
+    player.velocityY = 0;
+    player.isJumping = false;
+  }
+}
+
+function updateObstacles() {
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    obstacles[i].x -= gameSpeed;
+    if (obstacles[i].x + obstacles[i].width < 0) {
+      obstacles.splice(i, 1);
+    }
+  }
+}
+
+function updateCoins() {
+  for (let i = coins.length - 1; i >= 0; i--) {
+    coins[i].x -= gameSpeed;
+    if (coins[i].x + coins[i].radius < 0) {
+      coins.splice(i, 1);
+    }
+  }
+}
+
+function checkCollisions() {
+  // Obstacle collisions (AABB)
+  for (const ob of obstacles) {
+    if (
+      player.x < ob.x + ob.width &&
+      player.x + player.width > ob.x &&
+      player.y < ob.y + ob.height &&
+      player.y + player.height > ob.y
+    ) {
+      endGame();
+      return;
+    }
+  }
+
+  // Coin collisions (circle vs rect, simplified with distance check to rect center)
+  for (const coin of coins) {
+    if (coin.collected) continue;
+    const closestX = Math.max(player.x, Math.min(coin.x, player.x + player.width));
+    const closestY = Math.max(player.y, Math.min(coin.y, player.y + player.height));
+    const dx = coin.x - closestX;
+    const dy = coin.y - closestY;
+    if (dx * dx + dy * dy < coin.radius * coin.radius) {
+      coin.collected = true;
+      score += 10;
+      scoreBoard.textContent = 'Score: ' + score;
+    }
+  }
+}
+
+function increaseDifficulty() {
+  // Gradually increase speed over time
+  gameSpeed += 0.002;
+  speedBoard.textContent = 'Speed: ' + gameSpeed.toFixed(1) + 'x';
+}
+
+// ---------- GAME OVER ----------
+function endGame() {
+  isGameOver = true;
+  isRunning = false;
+  finalScoreText.textContent = 'Score: ' + score;
+  gameOverScreen.style.display = 'flex';
+}
+
+// ---------- MAIN LOOP ----------
+function gameLoop() {
+  if (!isRunning) return;
+
+  frameCount++;
+  spawnTimer++;
+
+  // Increase running score over time too (distance-based)
+  if (frameCount % 5 === 0) {
+    score += 1;
+    scoreBoard.textContent = 'Score: ' + score;
+  }
+
+  // Spawn obstacles every ~90 frames (adjusted slightly randomly)
+  if (spawnTimer > 80 && Math.random() < 0.03) {
+    spawnObstacle();
+    spawnTimer = 0;
+  }
+
+  // Spawn coins randomly
+  if (Math.random() < 0.02) {
+    spawnCoin();
+  }
+
+  updatePlayer();
+  updateObstacles();
+  updateCoins();
+  checkCollisions();
+  increaseDifficulty();
+
+  // Draw everything
+  drawBackground();
+  drawPlayer();
+  drawObstacles();
+  drawCoins();
+
+  if (!isGameOver) {
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+// Initial draw (before game starts)
+drawBackground();
+drawPlayer();
+</script>
+
+</body>
+</html>
